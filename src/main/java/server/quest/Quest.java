@@ -25,6 +25,8 @@ import client.Character;
 import client.QuestStatus;
 import client.QuestStatus.Status;
 import config.YamlConfig;
+import client.inventory.InventoryType;
+import constants.inventory.ItemConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import provider.Data;
@@ -90,6 +92,7 @@ public class Quest {
     private static final Logger log = LoggerFactory.getLogger(Quest.class);
     private static volatile Map<Integer, Quest> quests = new HashMap<>();
     private static volatile Map<Integer, Integer> infoNumberQuests = new HashMap<>();
+    private static volatile Map<Integer, Set<Short>> completeItemQuests = new HashMap<>();
     private static final Map<Short, Integer> medals = new HashMap<>();
 
     private static final Set<Short> exploitableQuests = new HashSet<>();
@@ -161,7 +164,7 @@ public class Quest {
                     break;
                 }
 
-                AbstractQuestRequirement req = this.getRequirement(type, startReq);
+                AbstractQuestRequirement req = this.getRequirement(type, startReq, false);
                 if (req == null) {
                     continue;
                 }
@@ -175,7 +178,7 @@ public class Quest {
             for (Data completeReq : completeReqData.getChildren()) {
                 QuestRequirementType type = QuestRequirementType.getByWZName(completeReq.getName());
 
-                AbstractQuestRequirement req = this.getRequirement(type, completeReq);
+                AbstractQuestRequirement req = this.getRequirement(type, completeReq, true);
                 if (req == null) {
                     continue;
                 }
@@ -196,7 +199,7 @@ public class Quest {
         if (startActData != null) {
             for (Data startAct : startActData.getChildren()) {
                 QuestActionType questActionType = QuestActionType.getByWZName(startAct.getName());
-                AbstractQuestAction act = this.getAction(questActionType, startAct);
+                AbstractQuestAction act = this.getAction(questActionType, startAct, false);
 
                 if (act == null) {
                     continue;
@@ -209,7 +212,7 @@ public class Quest {
         if (completeActData != null) {
             for (Data completeAct : completeActData.getChildren()) {
                 QuestActionType questActionType = QuestActionType.getByWZName(completeAct.getName());
-                AbstractQuestAction act = this.getAction(questActionType, completeAct);
+                AbstractQuestAction act = this.getAction(questActionType, completeAct, true);
 
                 if (act == null) {
                     continue;
@@ -448,6 +451,23 @@ public class Quest {
         return ireq.getItemAmountNeeded(itemid, true);
     }
 
+    public static int getHighestCompleteItemRequirement(Character chr, int itemid) {
+        Set<Short> itemQuests = completeItemQuests.get(itemid);
+        if (itemQuests == null) {
+            return 0;
+        }
+
+        int highestAmount = 0;
+        for (short questId : itemQuests) {
+            if (chr.getQuestStatus(questId) == 1) {
+                highestAmount = Math.max(highestAmount,
+                        Quest.getInstance(questId).getCompleteItemAmountNeeded(itemid));
+            }
+        }
+
+        return highestAmount;
+    }
+
     public int getMobAmountNeeded(int mid) {
         AbstractQuestRequirement req = completeReqs.get(QuestRequirementType.MOB);
         if (req == null) {
@@ -508,7 +528,7 @@ public class Quest {
         quests.clear();
     }
 
-    private AbstractQuestRequirement getRequirement(QuestRequirementType type, Data data) {
+    private AbstractQuestRequirement getRequirement(QuestRequirementType type, Data data, boolean complete) {
         AbstractQuestRequirement ret = null;
         switch (type) {
             case END_DATE:
@@ -536,7 +556,7 @@ public class Quest {
                 ret = new CompletedQuestRequirement(this, data);
                 break;
             case ITEM:
-                ret = new ItemRequirement(this, data);
+                ret = new ItemRequirement(this, data, complete);
                 break;
             case MAX_LEVEL:
                 ret = new MaxLevelRequirement(this, data);
@@ -582,7 +602,7 @@ public class Quest {
         return ret;
     }
 
-    private AbstractQuestAction getAction(QuestActionType type, Data data) {
+    private AbstractQuestAction getAction(QuestActionType type, Data data, boolean complete) {
         AbstractQuestAction ret = null;
         switch (type) {
             case BUFF:
@@ -595,7 +615,7 @@ public class Quest {
                 ret = new FameAction(this, data);
                 break;
             case ITEM:
-                ret = new ItemAction(this, data);
+                ret = new ItemAction(this, data, complete);
                 break;
             case MESO:
                 ret = new MesoAction(this, data);
@@ -720,7 +740,18 @@ public class Quest {
             }
         }
 
+        final Map<Integer, Set<Short>> loadedCompleteItemQuests = new HashMap<>();
+        for (Quest q : loadedQuests.values()) {
+            AbstractQuestRequirement requirement = q.completeReqs.get(QuestRequirementType.ITEM);
+            if (requirement instanceof ItemRequirement itemRequirement) {
+                for (int itemId : itemRequirement.getItemIds()) {
+                    loadedCompleteItemQuests.computeIfAbsent(itemId, ignored -> new HashSet<>()).add(q.id);
+                }
+            }
+        }
+
         Quest.quests = loadedQuests;
+        Quest.completeItemQuests = loadedCompleteItemQuests;
         Quest.infoNumberQuests = loadedInfoNumberQuests;
     }
 }

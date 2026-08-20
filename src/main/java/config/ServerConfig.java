@@ -154,6 +154,9 @@ public class ServerConfig {
     public int MAX_EVENT_LEVELS;
     public long BLOCK_NPC_RACE_CONDT;
     public int TOT_MOB_QUEST_REQUIREMENT;
+    public int QUEST_ITEM_DROP_TARGET_KILLS;
+    public int NX_CARD_100_VALUE;
+    public int NX_CARD_250_VALUE;
     public int MOB_REACTOR_REFRESH_TIME;
     public int PARTY_SEARCH_REENTRY_LIMIT;
     public long NAME_CHANGE_COOLDOWN;

@@ -171,6 +171,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -194,6 +195,9 @@ import static java.util.concurrent.TimeUnit.MINUTES;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
 public class Character extends AbstractCharacterObject {
+    private record QuestItemDropRemainder(int requirement, int remainder) {
+    }
+
     private static final Logger log = LoggerFactory.getLogger(Character.class);
     private static final String LEVEL_200 = "[Congrats] %s has reached Level %d! Congratulate %s on such an amazing achievement!";
     private static final String[] BLOCKED_NAMES = {"admin", "owner", "moderator", "intern", "donor", "administrator", "FREDRICK", "help", "helper", "alert", "notice", "maplestory", "fuck", "wizet", "fucking", "negro", "fuk", "fuc", "penis", "pussy", "asshole", "gay",
@@ -278,6 +282,7 @@ public class Character extends AbstractCharacterObject {
     private final List<WeakReference<MapleMap>> lastVisitedMaps = new LinkedList<>();
     private WeakReference<MapleMap> ownedMap = new WeakReference<>(null);
     private final Map<Short, QuestStatus> quests;
+    private final Map<Integer, QuestItemDropRemainder> questItemDropRemainders = new HashMap<>();
     private final Set<Monster> controlled = new LinkedHashSet<>();
     private final Map<Integer, String> entered = new LinkedHashMap<>();
     private final Set<MapObject> visibleMapObjects = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -2025,7 +2030,7 @@ public class Character extends AbstractCharacterObject {
                                 this.getMap().pickItemDrop(pickupPacket, mapitem);
                             } else if (ItemId.isNxCard(mapitem.getItemId())) {
                                 // Add NX to account, show effect and make item disappear
-                                int nxGain = mapitem.getItemId() == ItemId.NX_CARD_100 ? 100 : 250;
+                                int nxGain = ItemId.getNxCardValue(mapitem.getItemId());
                                 this.getCashShop().gainCash(1, nxGain);
 
                                 if (YamlConfig.config.server.USE_ANNOUNCE_NX_COUPON_LOOT) {
@@ -2077,7 +2082,7 @@ public class Character extends AbstractCharacterObject {
                         }
                     } else if (ItemId.isNxCard(mapitem.getItemId())) {
                         // Add NX to account, show effect and make item disappear
-                        int nxGain = mapitem.getItemId() == ItemId.NX_CARD_100 ? 100 : 250;
+                        int nxGain = ItemId.getNxCardValue(mapitem.getItemId());
                         this.getCashShop().gainCash(1, nxGain);
 
                         if (YamlConfig.config.server.USE_ANNOUNCE_NX_COUPON_LOOT) {
@@ -4962,7 +4967,7 @@ public class Character extends AbstractCharacterObject {
         return dropRate / (dropCoupon * getWorldServer().getDropRate());
     }
 
-    public int getBossDropRate() {
+    public double getBossDropRate() {
         World w = getWorldServer();
         return (dropRate / w.getDropRate()) * w.getBossDropRate();
     }
@@ -5861,6 +5866,36 @@ public class Character extends AbstractCharacterObject {
 
     public Map<Skill, SkillEntry> getSkills() {
         return Collections.unmodifiableMap(skills);
+    }
+
+    /**
+     * Refunds only SP actually invested in player skills, preserving skillbook
+     * boundaries and excluding beginner/hidden linked skills.
+     */
+    public synchronized int resetPlayerSkillPoints() {
+        int[] refund = new int[remainingSp.length];
+        List<Entry<Skill, SkillEntry>> invested = new ArrayList<>();
+        for (Entry<Skill, SkillEntry> entry : skills.entrySet()) {
+            Skill skill = entry.getKey();
+            SkillEntry value = entry.getValue();
+            if (value.skillevel > 0 && !skill.isBeginnerSkill() && !GameConstants.isHiddenSkills(skill.getId())) {
+                invested.add(entry);
+                refund[GameConstants.getSkillBook(skill.getId())] += value.skillevel;
+            }
+        }
+
+        for (Entry<Skill, SkillEntry> entry : invested) {
+            SkillEntry value = entry.getValue();
+            changeSkillLevel(entry.getKey(), (byte) 0, value.masterlevel, -1);
+        }
+        int refunded = 0;
+        for (int book = 0; book < refund.length; book++) {
+            if (refund[book] > 0) {
+                gainSp(refund[book], book, false);
+                refunded += refund[book];
+            }
+        }
+        return refunded;
     }
 
     public int getSkillLevel(int skill) {
@@ -7406,6 +7441,30 @@ public class Character extends AbstractCharacterObject {
         sendPacket(PacketCreator.sendYellowTip(m));
     }
 
+    public synchronized int getQuestItemDropQuantity(int itemId, int baseQuantity) {
+        int requirement = Quest.getHighestCompleteItemRequirement(this, itemId);
+        if (requirement <= 0) {
+            questItemDropRemainders.remove(itemId);
+            return baseQuantity;
+        }
+
+        int targetKills = Math.max(1, YamlConfig.config.server.QUEST_ITEM_DROP_TARGET_KILLS);
+        if (requirement < (long) targetKills * 2) {
+            questItemDropRemainders.remove(itemId);
+            return (int) Math.min((long) baseQuantity * 2, Short.MAX_VALUE);
+        }
+
+        QuestItemDropRemainder previous = questItemDropRemainders.get(itemId);
+        int remainder = previous != null && previous.requirement() == requirement ? previous.remainder() : 0;
+        int baseMultiplier = requirement / targetKills;
+        remainder += baseQuantity * (requirement % targetKills);
+        long quantity = (long) baseQuantity * baseMultiplier;
+        quantity += remainder / targetKills;
+        remainder %= targetKills;
+        questItemDropRemainders.put(itemId, new QuestItemDropRemainder(requirement, remainder));
+        return (int) Math.min(quantity, Short.MAX_VALUE);
+    }
+
     public void raiseQuestMobCount(int id) {
         // It seems nexon uses monsters that don't exist in the WZ (except string) to merge multiple mobs together for these 3 monsters.
         // We also want to run mobKilled for both since there are some quest that don't use the updated ID...
@@ -7479,27 +7538,9 @@ public class Character extends AbstractCharacterObject {
             message("You have used a safety charm, so your EXP points have not been decreased.");
             InventoryManipulator.removeById(client, ItemConstants.getInventoryType(charmID[i]), charmID[i], 1, true, false);
             usedSafetyCharm = true;
-        } else if (getJob() != Job.BEGINNER) { //Hmm...
-            if (!FieldLimit.NO_EXP_DECREASE.check(getMap().getFieldLimit())) {  // thanks Conrad for noticing missing FieldLimit check
-                int XPdummy = ExpTable.getExpNeededForLevel(getLevel());
-
-                if (getMap().isTown()) {    // thanks MindLove, SIayerMonkey, HaItsNotOver for noting players only lose 1% on town maps
-                    XPdummy /= 100;
-                } else {
-                    if (getLuk() < 50) {    // thanks Taiketo, Quit, Fishanelli for noting player EXP loss are fixed, 50-LUK threshold
-                        XPdummy /= 10;
-                    } else {
-                        XPdummy /= 20;
-                    }
-                }
-
-                int curExp = getExp();
-                if (curExp > XPdummy) {
-                    loseExp(XPdummy, false, false);
-                } else {
-                    loseExp(curExp, false, false);
-                }
-            }
+        } else if (getJob() != Job.BEGINNER) {
+            // Cosmic Story policy: ordinary death retains EXP. Revival, buffs,
+            // event handling and safety-charm behavior remain unchanged.
         }
 
         if (getBuffedValue(BuffStat.MORPH) != null) {

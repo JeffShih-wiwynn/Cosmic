@@ -21,10 +21,12 @@
 */
 package client;
 
+import config.YamlConfig;
 import server.quest.Quest;
 import tools.StringUtil;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -63,6 +65,7 @@ public class QuestStatus {
     private Status status;
     //private boolean updated;   //maybe this can be of use for someone?
     private final Map<Integer, String> progress = new LinkedHashMap<>();
+    private final Map<Integer, Integer> mobProgressRemainders = new HashMap<>();
     private final List<Integer> medalProgress = new LinkedList<>();
     private int npc;
     private long completionTime, expirationTime;
@@ -161,14 +164,41 @@ public class QuestStatus {
         }
 
         int current = Integer.parseInt(currentStr);
-        if (current >= this.getQuest().getMobAmountNeeded(id)) {
+        int amountNeeded = this.getQuest().getMobAmountNeeded(id);
+        int targetKills = Math.max(1, YamlConfig.config.server.QUEST_ITEM_DROP_TARGET_KILLS);
+        int increment;
+        if (amountNeeded < (long) targetKills * 2) {
+            increment = 2;
+            mobProgressRemainders.remove(id);
+        } else {
+            int baseIncrement = amountNeeded / targetKills;
+            int remainder = mobProgressRemainders.getOrDefault(id, 0) + amountNeeded % targetKills;
+            increment = baseIncrement;
+            if (remainder >= targetKills) {
+                increment++;
+                remainder -= targetKills;
+            }
+            mobProgressRemainders.put(id, remainder);
+        }
+
+        increment = Math.min(increment, amountNeeded - current);
+        if (increment == 0) {
             return false;
         }
 
-        String str = StringUtil.getLeftPaddedStr(Integer.toString(++current), '0', 3);
+        String str = StringUtil.getLeftPaddedStr(Integer.toString(current + increment), '0', 3);
         progress.put(id, str);
         //this.setUpdated();
         return true;
+    }
+
+    static int getProgressIncrement(int current, int amountNeeded, int multiplier) {
+        if (current >= amountNeeded) {
+            return 0;
+        }
+
+        int effectiveMultiplier = Math.max(1, multiplier);
+        return Math.min(effectiveMultiplier, amountNeeded - current);
     }
 
     public void setProgress(int id, String pr) {

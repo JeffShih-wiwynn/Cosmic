@@ -33,16 +33,19 @@ import server.quest.QuestRequirementType;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Tyler (Twdtwd)
  */
 public class ItemRequirement extends AbstractQuestRequirement {
     Map<Integer, Integer> items = new HashMap<>();
+    private final boolean complete;
 
 
-    public ItemRequirement(Quest quest, Data data) {
+    public ItemRequirement(Quest quest, Data data, boolean complete) {
         super(QuestRequirementType.ITEM);
+        this.complete = complete;
         processData(data);
     }
 
@@ -61,7 +64,7 @@ public class ItemRequirement extends AbstractQuestRequirement {
     public boolean check(Character chr, Integer npcid) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         for (Integer itemId : items.keySet()) {
-            int countNeeded = items.get(itemId);
+            int countNeeded = getItemAmountNeeded(itemId, complete);
             int count = 0;
 
             InventoryType iType = ItemConstants.getInventoryType(itemId);
@@ -102,5 +105,18 @@ public class ItemRequirement extends AbstractQuestRequirement {
         } else {
             return complete ? Integer.MAX_VALUE : Integer.MIN_VALUE;
         }
+    }
+
+    public int getRawItemAmountNeeded(int itemid, boolean complete) {
+        Integer amount = items.get(itemid);
+        if (amount != null) {
+            return amount;
+        } else {
+            return complete ? Integer.MAX_VALUE : Integer.MIN_VALUE;
+        }
+    }
+
+    public Set<Integer> getItemIds() {
+        return items.keySet();
     }
 }

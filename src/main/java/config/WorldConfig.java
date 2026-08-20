@@ -9,7 +9,7 @@ public class WorldConfig {
     public int exp_rate = 1;
     public int meso_rate = 1;
     public int drop_rate = 1;
-    public int boss_drop_rate = 1;
+    public double boss_drop_rate = 1.0;
     public int quest_rate = 1;
     public int travel_rate = 1;
     public int fishing_rate = 1;

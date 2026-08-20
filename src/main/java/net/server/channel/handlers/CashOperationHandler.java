@@ -97,7 +97,7 @@ public final class CashOperationHandler extends AbstractPacketHandler {
                             return;
                         }
 
-                        Item item = cItem.toItem();
+                        Item item = CashPurchaseExpirationPolicy.apply(cItem, cItem.toItem());
                         cs.gainCash(useNX, cItem, chr.getWorld());  // thanks Rohenn for noticing cash operations after item acquisition
                         cs.addToInventory(item);
                         c.sendPacket(PacketCreator.showBoughtCashItem(item, c.getAccID()));
@@ -423,7 +423,7 @@ public final class CashOperationHandler extends AbstractPacketHandler {
                             return;
                         }
                         if (chr.registerNameChange(newName)) { //success
-                            Item item = cItem.toItem();
+                            Item item = CashPurchaseExpirationPolicy.apply(cItem, cItem.toItem());
                             c.sendPacket(PacketCreator.showNameChangeSuccess(item, c.getAccID()));
                             cs.gainCash(4, cItem, chr.getWorld());
                             cs.addToInventory(item);
@@ -453,7 +453,7 @@ public final class CashOperationHandler extends AbstractPacketHandler {
                             c.sendPacket(PacketCreator.showCashShopMessage((byte) 0xDF));
                             return;
                         } else if (chr.registerWorldTransfer(newWorldSelection)) {
-                            Item item = cItem.toItem();
+                            Item item = CashPurchaseExpirationPolicy.apply(cItem, cItem.toItem());
                             c.sendPacket(PacketCreator.showWorldTransferSuccess(item, c.getAccID()));
                             cs.gainCash(4, cItem, chr.getWorld());
                             cs.addToInventory(item);
@@ -484,11 +484,57 @@ public final class CashOperationHandler extends AbstractPacketHandler {
     }
 
     private static boolean canBuy(Character chr, CashItem item, int cash) {
-        if (item != null && item.isOnSale() && item.getPrice() <= cash) {
+        if (isAllowedCashShopItem(item) && item.isOnSale() && item.getPrice() <= cash) {
             log.debug("Chr {} bought cash item {} (SN {}) for {}", chr, ItemInformationProvider.getInstance().getName(item.getItemId()), item.getSN(), item.getPrice());
             return true;
         } else {
             return false;
         }
+    }
+
+    static boolean isAllowedCashShopItem(CashItem item) {
+        if (item == null) {
+            return false;
+        }
+
+        int itemId = item.getItemId();
+        if (ItemId.isCashPackage(itemId)
+                || itemId == ItemId.CASH_SHOP_SURPRISE
+                || itemId == ItemId.WHEEL_OF_FORTUNE
+                || itemId == ItemId.REMOTE_GACHAPON_TICKET
+                || itemId == ItemId.AP_RESET
+                || itemId == ItemId.SAFETY_CHARM
+                || itemId == ItemId.EASTER_CHARM
+                || itemId == ItemId.EASTER_BASKET
+                || ItemConstants.isRateCoupon(itemId)) {
+            return false;
+        }
+
+        // These are server-handled slot expansions and character/world services.
+        if ((itemId >= 9110000 && itemId < 9120000)
+                || itemId == ItemId.NAME_CHANGE || itemId == ItemId.WORLD_TRANSFER) {
+            return true;
+        }
+
+        if (ItemConstants.isPet(itemId) || ItemId.isChair(itemId) || ItemConstants.isFace(itemId)
+                || ItemConstants.isHair(itemId) || ItemId.isCosmeticAppearanceCoupon(itemId)
+                || ItemConstants.isThrowingStarEffect(itemId) || ItemConstants.isCosmeticCashEffect(itemId)) {
+            return true;
+        }
+
+        // Allow only cash equipment with no gameplay stats; this covers visual
+        // outfits and cosmetic pet equipment while rejecting combat gear.
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        if (!ii.isCash(itemId) || !ItemConstants.isEquipment(itemId)) {
+            return false;
+        }
+        Item equipItem = ii.getEquipById(itemId);
+        if (!(equipItem instanceof Equip equip)) {
+            return false;
+        }
+        return equip.getStr() == 0 && equip.getDex() == 0 && equip.getInt() == 0 && equip.getLuk() == 0
+                && equip.getHp() == 0 && equip.getMp() == 0 && equip.getWatk() == 0 && equip.getMatk() == 0
+                && equip.getWdef() == 0 && equip.getMdef() == 0 && equip.getAcc() == 0 && equip.getAvoid() == 0
+                && equip.getHands() == 0 && equip.getSpeed() == 0 && equip.getJump() == 0 && equip.getVicious() == 0;
     }
 }

@@ -53,7 +53,7 @@ public class ItemAction extends AbstractQuestAction {
     private static final Logger log = LoggerFactory.getLogger(ItemAction.class);
     List<ItemData> items = new ArrayList<>();
 
-    public ItemAction(Quest quest, Data data) {
+    public ItemAction(Quest quest, Data data, boolean complete) {
         super(QuestActionType.ITEM, quest);
         processData(data);
     }
@@ -189,12 +189,13 @@ public class ItemAction extends AbstractQuestAction {
 
             } else {
                 // Make sure they can hold the item.
-                Item toItem = new Item(item.getId(), (short) 0, (short) item.getCount());
+                int actionCount = item.getCount();
+                Item toItem = new Item(item.getId(), (short) 0, (short) actionCount);
                 gainList.add(new Pair<>(toItem, type));
 
-                if (item.getCount() < 0) {
+                if (actionCount < 0) {
                     // Make sure they actually have the item.
-                    int quantity = item.getCount() * -1;
+                    int quantity = actionCount * -1;
 
                     int freeSlotCount = chr.getInventory(type).freeSlotCountById(item.getId(), quantity);
                     if (freeSlotCount == -1) {

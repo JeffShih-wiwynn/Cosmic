@@ -151,6 +151,25 @@ public class StatEffect {
     private byte mapProtection;
     private CardItemupStats cardStats;
 
+    /**
+     * Creates a self-only speed buff using an existing client-known skill source.
+     * The source id controls the client-side buff identity; the stat list is
+     * deliberately limited to SPEED so no source-specific jump value leaks in.
+     */
+    public static StatEffect createSpeedBuff(int sourceid, int speed, int duration) {
+        StatEffect ret = new StatEffect();
+        ret.sourceid = sourceid;
+        ret.skill = true;
+        ret.overTime = true;
+        ret.duration = duration;
+        ret.moveTo = -1;
+        ret.prop = 1.0;
+        ret.cureDebuffs = new ArrayList<>();
+        ret.monsterStatus = new EnumMap<>(MonsterStatus.class);
+        ret.statups = new ArrayList<>(Collections.singletonList(new Pair<>(BuffStat.SPEED, speed)));
+        return ret;
+    }
+
     private static class CardItemupStats {
         protected int itemCode, prob;
         protected boolean party;

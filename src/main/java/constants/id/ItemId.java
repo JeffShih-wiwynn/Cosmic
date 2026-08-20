@@ -1,5 +1,7 @@
 package constants.id;
 
+import config.YamlConfig;
+
 import java.util.stream.IntStream;
 
 public class ItemId {
@@ -311,6 +313,18 @@ public class ItemId {
         return itemId == NX_CARD_100 || itemId == NX_CARD_250;
     }
 
+    public static int getNxCardValue(int itemId) {
+        return switch (itemId) {
+            case NX_CARD_100 -> configuredNxCardValue(YamlConfig.config.server.NX_CARD_100_VALUE, 100);
+            case NX_CARD_250 -> configuredNxCardValue(YamlConfig.config.server.NX_CARD_250_VALUE, 250);
+            default -> 0;
+        };
+    }
+
+    private static int configuredNxCardValue(int configuredValue, int originalValue) {
+        return configuredValue > 0 ? configuredValue : originalValue;
+    }
+
     public static boolean isCashPackage(int itemId) {
         return itemId / 10000 == 910;
     }
@@ -321,6 +335,15 @@ public class ItemId {
 
     public static boolean isFaceExpression(int itemId) {
         return itemId >= FACE_EXPRESSION_MIN && itemId <= FACE_EXPRESSION_MAX;
+    }
+
+    /**
+     * v83 Commodity.img cosmetic coupon categories. These are USE items,
+     * not hair/face equipment IDs, and therefore must not be classified by
+     * ItemConstants.isHair/isFace.
+     */
+    public static boolean isCosmeticAppearanceCoupon(int itemId) {
+        return (itemId >= 5150000 && itemId < 5154000) || itemId == 5154000 || isFaceExpression(itemId);
     }
 
     // New Year card

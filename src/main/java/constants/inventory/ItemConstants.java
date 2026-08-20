@@ -71,6 +71,26 @@ public final class ItemConstants {
         return itemId / 10000 == 207;
     }
 
+    /** Cash effects that replace the visual of a thrown throwing star. */
+    public static boolean isThrowingStarEffect(int itemId) {
+        return itemId / 1000 == 5021;
+    }
+
+    /** Cash effects and emotes that do not alter character or map combat stats. */
+    public static boolean isCosmeticCashEffect(int itemId) {
+        int category = itemId / 10000;
+        if (category == 501 || category == 508 || category == 516 || category == 528 || category == 529) {
+            return true;
+        }
+
+        if (category == 512) {
+            return itemId != 5121002 && itemId != 5121007 && itemId != 5121009
+                    && itemId != 5121010 && itemId != 5121015;
+        }
+
+        return false;
+    }
+
     public static boolean isBullet(int itemId) {
         return itemId / 10000 == 233;
     }

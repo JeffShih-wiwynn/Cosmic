@@ -31,6 +31,7 @@ import constants.id.ItemId;
 import constants.inventory.ItemConstants;
 import net.jcip.annotations.GuardedBy;
 import net.server.Server;
+import net.server.channel.handlers.CashPurchaseExpirationPolicy;
 import provider.Data;
 import provider.DataProvider;
 import provider.DataProviderFactory;
@@ -438,7 +439,10 @@ public class CashShop {
                     while (rs.next()) {
                         notes++;
                         CashItem cItem = CashItemFactory.getItem(rs.getInt("sn"));
-                        Item item = cItem.toItem();
+                        if (!CashPurchaseExpirationPolicy.isAllowedCashShopItem(cItem)) {
+                            continue;
+                        }
+                        Item item = CashPurchaseExpirationPolicy.apply(cItem, cItem.toItem());
                         Equip equip = null;
                         item.setGiftFrom(rs.getString("from"));
                         if (item.getInventoryType().equals(InventoryType.EQUIP)) {

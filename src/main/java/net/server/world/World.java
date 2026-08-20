@@ -121,7 +121,7 @@ public class World {
     private int flag;
     private int exprate;
     private int droprate;
-    private int bossdroprate;
+    private double bossdroprate;
     private int mesorate;
     private int questrate;
     private int travelrate;
@@ -200,7 +200,7 @@ public class World {
     private ScheduledFuture<?> timeoutSchedule;
     private ScheduledFuture<?> hpDecSchedule;
 
-    public World(int world, int flag, String eventmsg, int exprate, int droprate, int bossdroprate, int mesorate, int questrate, int travelrate, int fishingrate) {
+    public World(int world, int flag, String eventmsg, int exprate, int droprate, double bossdroprate, int mesorate, int questrate, int travelrate, int fishingrate) {
         this.id = world;
         this.flag = flag;
         this.eventmsg = eventmsg;
@@ -400,11 +400,11 @@ public class World {
         }
     }
 
-    public int getBossDropRate() {  // boss rate concept thanks to Lapeiro
+    public double getBossDropRate() {  // boss rate concept thanks to Lapeiro
         return bossdroprate;
     }
 
-    public void setBossDropRate(int bossdrop) {
+    public void setBossDropRate(double bossdrop) {
         bossdroprate = bossdrop;
     }
 
